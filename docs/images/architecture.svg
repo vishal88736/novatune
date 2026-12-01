@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-label="VibeAI architecture">
+  <defs>
+    <style>
+      .title { font: 700 26px Georgia, serif; fill: #1a1433; }
+      .h { font: 600 15px Inter, sans-serif; fill: #1a1433; }
+      .t { font: 400 12px Inter, sans-serif; fill: #5a4f7a; }
+      .box { fill: #ffffff; stroke: #d9cfee; stroke-width: 1.5; rx: 12; }
+      .box2 { fill: #f6f0fb; stroke: #b99ae0; stroke-width: 1.5; rx: 12; }
+      .arrow { stroke: #8b3dd8; stroke-width: 2; fill: none; marker-end: url(#arrowhead); }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#8b3dd8"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="640" fill="#faf6f0"/>
+  <text x="60" y="50" class="title">VibeAI architecture</text>
+
+  <!-- Frontend -->
+  <rect x="60" y="90" width="260" height="120" class="box"/>
+  <text x="80" y="120" class="h">Next.js 15 Frontend</text>
+  <text x="80" y="142" class="t">App Router · React Query</text>
+  <text x="80" y="160" class="t">Zustand stores · Tailwind</text>
+  <text x="80" y="178" class="t">Better Auth · YouTube IFrame</text>
+
+  <!-- Backend -->
+  <rect x="420" y="90" width="300" height="120" class="box"/>
+  <text x="440" y="120" class="h">FastAPI Backend (website/backend)</text>
+  <text x="440" y="142" class="t">Auth bridge · Persistence</text>
+  <text x="440" y="160" class="t">Playlists · Mood · Playback</text>
+  <text x="440" y="178" class="t">Celery workers · Redis</text>
+
+  <!-- AI Engine -->
+  <rect x="820" y="90" width="320" height="120" class="box2"/>
+  <text x="840" y="120" class="h">AI Engine (ai-engine)</text>
+  <text x="840" y="142" class="t">11 agents · Groq orchestration</text>
+  <text x="840" y="160" class="t">GoEmotions · wav2vec2 ER</text>
+  <text x="840" y="178" class="t">Qdrant · Sentence-Transformers</text>
+
+  <!-- arrows top -->
+  <path d="M320 150 L 420 150" class="arrow"/>
+  <path d="M720 150 L 820 150" class="arrow"/>
+
+  <!-- Data stores -->
+  <rect x="420" y="280" width="140" height="90" class="box"/>
+  <text x="440" y="310" class="h">Postgres</text>
+  <text x="440" y="330" class="t">public + auth schemas</text>
+
+  <rect x="600" y="280" width="140" height="90" class="box"/>
+  <text x="620" y="310" class="h">Redis</text>
+  <text x="620" y="330" class="t">cache · broker · bus</text>
+
+  <rect x="780" y="280" width="140" height="90" class="box2"/>
+  <text x="800" y="310" class="h">Qdrant</text>
+  <text x="800" y="330" class="t">track + taste embeddings</text>
+
+  <!-- arrows to stores -->
+  <path d="M570 210 L 490 280" class="arrow"/>
+  <path d="M570 210 L 670 280" class="arrow"/>
+  <path d="M980 210 L 850 280" class="arrow"/>
+
+  <!-- External -->
+  <rect x="60" y="440" width="260" height="90" class="box"/>
+  <text x="80" y="470" class="h">External services</text>
+  <text x="80" y="490" class="t">Groq LLM · YouTube Data API</text>
+  <text x="80" y="508" class="t">Better Auth (Next.js)</text>
+
+  <rect x="420" y="440" width="300" height="90" class="box"/>
+  <text x="440" y="470" class="h">Voice pipeline</text>
+  <text x="440" y="490" class="t">MediaRecorder (20s) → Whisper</text>
+  <text x="440" y="508" class="t">→ Mood blend → YouTube search</text>
+
+  <rect x="820" y="440" width="320" height="90" class="box2"/>
+  <text x="840" y="470" class="h">Celery workers</text>
+  <text x="840" y="490" class="t">Playlist resolve · Trend crawl</text>
+  <text x="840" y="508" class="t">Taste recompute · Analytics rollup</text>
+</svg>
+" path="/home/vishal/D DRIVE/novatune/docs/images/architecture.svg

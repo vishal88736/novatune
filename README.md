@@ -1,10 +1,13 @@
 # VibeAI — "The AI that understands your vibe."
 
+<p align="center">
+  <img src="docs/images/hero.svg" alt="VibeAI hero banner" width="100%" />
+</p>
+
 VibeAI is an AI-first emotional operating system for music. It is not a music
 player and not a Spotify clone — it is a multi-agent AI companion (personal DJ +
 emotional companion + music therapist + recommendation engine) that happens to
 play music through YouTube as one of its output surfaces.
-
 ## Monorepo layout
 
 ```
@@ -15,6 +18,18 @@ infra/       Docker, CI/CD, scripts
 packages/    Shared types/contracts used by both website and ai-engine
 docs/        Architecture docs
 ```
+
+## Architecture
+
+<p align="center">
+  <img src="docs/images/architecture.svg" alt="VibeAI architecture diagram" width="100%" />
+</p>
+
+## Voice → mood → queue
+
+<p align="center">
+  <img src="docs/images/voice-flow.svg" alt="Voice to mood to queue flow" width="100%" />
+</p>
 
 ## Quick start
 
