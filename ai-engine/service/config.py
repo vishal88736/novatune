@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     huggingface_token: str = ""
     sentence_transformer_model: str = "all-MiniLM-L6-v2"
     goemotions_model_name: str = "SamLowe/roberta-base-go_emotions"
+    speech_emotion_model_name: str = "superb/wav2vec2-base-superb-er"
 
     redis_url: str = "redis://localhost:6379/0"
 

@@ -4,9 +4,14 @@ Voice-first mood analysis.
 The product's primary input is the user's voice. This module turns a short
 recording into the two things the rest of the stack needs:
 
-1. a transcript (Groq Whisper), and
-2. the same 27-dim GoEmotions vector + valence/arousal projection the Mood
-   Agent produces for text and mood-wheel input.
+1. a transcript (Groq Whisper, when configured), and
+2. a mood vector built from both the words *and* the tone of voice.
+
+Text mood comes from GoEmotions; tone comes from a free, local speech-emotion
+model (`superb/wav2vec2-base-superb-er`). The two distributions are blended,
+so flat or agitated delivery can move the result even when the words are
+neutral. The speech path works without GROQ_API_KEY; transcription is an
+enhancement, not a dependency.
 
 It deliberately does NOT choose tracks. Searching and persisting a real
 catalog is website/backend's job (it owns the YouTube key and the `tracks`
@@ -15,16 +20,19 @@ instead, so the AI service stays free of product-catalog concerns.
 """
 
 import asyncio
+import logging
 import re
 from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
-from agents.base import AgentContext
-from agents.mood_agent.agent import MoodAgent
+from providers.emotion.goemotions_provider import goemotions_provider
+from providers.emotion.speech_emotion_provider import speech_emotion_provider
 from providers.llm.provider_factory import get_llm_provider
 from service.config import settings
+
+logger = logging.getLogger(__name__)
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MiB is plenty for a 20s voice note.
 ALLOWED_CONTENT_TYPES = {
@@ -36,6 +44,11 @@ ALLOWED_CONTENT_TYPES = {
     "audio/x-wav",
     "video/webm",  # some Chromium builds report MediaRecorder as video/webm
 }
+
+# Weight of the transcript signal when both text and tone are available.
+# Tone is useful but transcript semantics are less noisy for most clips, so
+# text gets the larger share without letting it drown out strong delivery.
+TEXT_WEIGHT = 0.65
 
 # GoEmotions label -> a human search phrase that tends to return the right
 # corner of YouTube. These are intentionally concrete; "sad music" returns
@@ -88,7 +101,7 @@ class VoiceAnalysis(BaseModel):
 
 
 def search_query_for_mood(mood: dict[str, Any]) -> str:
-    """Maps a Mood Agent result onto a concrete YouTube search phrase."""
+    """Maps a mood result onto a concrete YouTube search phrase."""
     label = str(mood.get("label", "neutral")).strip().lower()
     return MOOD_SEARCH_QUERIES.get(label, f"{label} music")
 
@@ -101,6 +114,32 @@ def arc_for_mood(mood: dict[str, Any]) -> str:
     if arousal >= 0.25:
         return "build"
     return "steady"
+
+
+def blend_mood_scores(
+    text_scores: dict[str, float],
+    speech_scores: dict[str, float],
+    *,
+    text_weight: float = TEXT_WEIGHT,
+) -> dict[str, float]:
+    """
+    Merges the GoEmotions and speech-emotion distributions on shared labels.
+
+    If only one side is available it is returned unchanged, which is what
+    makes the voice path work without a Groq key (and the text path work
+    without the speech model).
+    """
+    if not text_scores:
+        return dict(speech_scores)
+    if not speech_scores:
+        return dict(text_scores)
+
+    merged = {label: score * text_weight for label, score in text_scores.items()}
+    for label, score in speech_scores.items():
+        merged[label] = merged.get(label, 0.0) + score * (1.0 - text_weight)
+
+    total = sum(merged.values()) or 1.0
+    return {label: round(score / total, 4) for label, score in merged.items()}
 
 
 def _clean_content_type(content_type: str | None) -> str:
@@ -124,6 +163,52 @@ def _validate_upload(filename: str | None, content_type: str | None, size: int) 
         raise HTTPException(status_code=415, detail="Unsupported audio file extension.")
 
 
+async def _transcribe(audio: bytes, filename: str | None) -> str:
+    """Returns an empty string when Whisper is unavailable rather than failing."""
+    if not settings.groq_api_key:
+        return ""
+    try:
+        transcript = await get_llm_provider().transcribe(
+            audio, filename=filename or "voice.webm"
+        )
+        return transcript.strip()
+    except Exception:  # noqa: BLE001 - speech-only mood is still useful
+        logger.warning("Voice transcription failed; falling back to tone only", exc_info=True)
+        return ""
+
+
+def _analyze_mood(audio: bytes, transcript: str) -> dict[str, Any]:
+    """
+    Runs both models. CPU-bound, so callers dispatch this with
+    `asyncio.to_thread`.
+    """
+    text_scores = goemotions_provider.classify(transcript) if transcript else {}
+
+    speech_scores: dict[str, float] = {}
+    try:
+        speech_scores = speech_emotion_provider.classify(audio)
+    except Exception:  # noqa: BLE001 - transcript-only mood is still useful
+        if not text_scores:
+            raise
+        logger.warning("Speech emotion failed; falling back to transcript", exc_info=True)
+
+    scores = blend_mood_scores(text_scores, speech_scores)
+    if not scores:
+        raise ValueError("No mood signal could be extracted.")
+
+    valence, arousal = goemotions_provider.to_valence_arousal(scores)
+    label = goemotions_provider.dominant_label(scores)
+    confidence = max(scores.values(), default=0.0)
+
+    return {
+        "valence": valence,
+        "arousal": arousal,
+        "label": label.capitalize(),
+        "confidence": round(float(confidence), 3),
+        "emotion_scores": scores,
+    }
+
+
 router = APIRouter()
 
 
@@ -134,38 +219,22 @@ async def analyze_voice(
     session_id: str | None = Form(default=None),
 ) -> VoiceAnalysis:
     """
-    Transcribes a short voice note and returns the caller's mood plus a
-    search intent the product API can turn into a real queue.
+    Transcribes a short voice note (when possible), reads its tone, and
+    returns the caller's mood plus a search intent the product API can turn
+    into a real queue.
     """
-    if not settings.groq_api_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Voice transcription is not configured. Add GROQ_API_KEY.",
-        )
-
     audio = await file.read(MAX_AUDIO_BYTES + 1)
     _validate_upload(file.filename, file.content_type, len(audio))
 
+    transcript = await _transcribe(audio, file.filename)
+
     try:
-        transcript = await get_llm_provider().transcribe(
-            audio, filename=file.filename or "voice.webm"
-        )
-    except Exception as exc:  # noqa: BLE001 - provider errors become a clean 502
+        mood = await asyncio.to_thread(_analyze_mood, audio, transcript)
+    except Exception as exc:  # noqa: BLE001 - surfaced as a clean client error
+        logger.warning("Voice mood analysis failed for user %s", user_id, exc_info=True)
         raise HTTPException(
-            status_code=502, detail="We couldn't transcribe that recording."
+            status_code=502, detail="We couldn't read the mood from that recording."
         ) from exc
-
-    transcript = transcript.strip()
-    if not transcript:
-        raise HTTPException(
-            status_code=422, detail="We couldn't hear any words in that recording."
-        )
-
-    # GoEmotions is CPU-bound; keep it off the event loop so concurrent
-    # voice notes and chat streams stay responsive.
-    mood = await asyncio.to_thread(
-        _run_mood_agent, user_id, session_id, transcript
-    )
 
     return VoiceAnalysis(
         transcript=transcript,
@@ -173,14 +242,3 @@ async def analyze_voice(
         search_query=search_query_for_mood(mood),
         arc_label=arc_for_mood(mood),
     )
-
-
-def _run_mood_agent(user_id: str, session_id: str | None, transcript: str) -> dict[str, Any]:
-    agent = MoodAgent()
-    ctx = AgentContext(
-        user_id=user_id,
-        session_id=session_id,
-        payload={"text": transcript},
-    )
-    result = asyncio.run(agent.run(ctx))
-    return result.data
