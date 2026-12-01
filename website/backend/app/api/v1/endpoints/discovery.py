@@ -1,21 +1,25 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
-from app.api.v1.deps import CurrentUserDep
+from app.api.v1.deps import CurrentDomainUserDep, DbDep
 from app.schemas.recommendation import RecommendationBatch
-from app.services.ai_engine_client import ai_engine_client
+from app.services.recommendation_service import recommendation_service
 
 router = APIRouter()
 
 
 @router.get("/hidden-gems", response_model=RecommendationBatch)
-async def hidden_gems(current_user: CurrentUserDep) -> RecommendationBatch:
-    result = await ai_engine_client.invoke_agent("discovery_agent", {"user_id": current_user.id})
-    return RecommendationBatch(**result)
+async def hidden_gems(domain_user: CurrentDomainUserDep, db: DbDep) -> RecommendationBatch:
+    return await recommendation_service.generate(
+        db, domain_user.id, mode="hidden_gems"
+    )
 
 
 @router.get("/trending", response_model=RecommendationBatch)
-async def trending(current_user: CurrentUserDep, mood: str | None = None) -> RecommendationBatch:
-    result = await ai_engine_client.invoke_agent(
-        "trend_analysis_agent", {"user_id": current_user.id, "mood_filter": mood}
+async def trending(
+    domain_user: CurrentDomainUserDep,
+    db: DbDep,
+    mood: str | None = Query(default=None, max_length=50),
+) -> RecommendationBatch:
+    return await recommendation_service.generate(
+        db, domain_user.id, mode="trending", mood_filter=mood
     )
-    return RecommendationBatch(**result)

@@ -3,6 +3,7 @@
 import uuid
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,7 @@ class TrackService:
         tracks: list[dict[str, Any]],
         *,
         mood_tags: list[str] | None = None,
+        is_hidden_gem: bool = False,
     ) -> list[Track]:
         """
         Creates missing tracks and refreshes metadata on existing ones.
@@ -40,6 +42,7 @@ class TrackService:
                 "duration_seconds": max(0, int(track.get("duration_seconds") or 0)),
                 "thumbnail_url": thumbnail[:500],
                 "mood_tags": mood_tags or [],
+                "is_hidden_gem": is_hidden_gem,
             }
 
         if not unique:
@@ -65,6 +68,30 @@ class TrackService:
 
         saved = {track.youtube_video_id: track for track in result.scalars().all()}
         return [saved[video_id] for video_id in unique if video_id in saved]
+
+    async def by_mood(self, db: AsyncSession, mood: str, limit: int = 10) -> list[Track]:
+        result = await db.execute(
+            select(Track)
+            .where(Track.mood_tags.contains([mood]))
+            .order_by(Track.created_at.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+    async def hidden_gems(self, db: AsyncSession, limit: int = 10) -> list[Track]:
+        result = await db.execute(
+            select(Track)
+            .where(Track.is_hidden_gem.is_(True))
+            .order_by(Track.created_at.desc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+    async def recent(self, db: AsyncSession, limit: int = 10) -> list[Track]:
+        result = await db.execute(
+            select(Track).order_by(Track.created_at.desc()).limit(limit)
+        )
+        return list(result.scalars().all())
 
 
 track_service = TrackService()
