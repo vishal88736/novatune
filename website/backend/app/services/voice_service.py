@@ -1,5 +1,6 @@
 """Turns a voice note into a mood-aware, real-song queue."""
 
+import logging
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,8 @@ from app.services.ai_engine_client import ai_engine_client
 from app.services.mood_service import mood_service
 from app.services.track_service import track_service
 from app.services.youtube_service import youtube_service
+
+logger = logging.getLogger(__name__)
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 MAX_TRACKS = 10
@@ -91,15 +94,20 @@ class VoiceService:
 
         # Raw audio is never stored: it is transcribed in memory and dropped.
         # The transcript is only kept when the caller explicitly opts in.
-        await mood_service.record(
-            db,
-            user_id=user_id,
-            valence=payload.mood.valence,
-            arousal=payload.mood.arousal,
-            emotion_scores=payload.mood.emotion_scores,
-            source=MoodSource.voice_inferred,
-            raw_text=payload.transcript if retain_transcript else None,
-        )
+        # A mood-log write failure must not cost the user their queue.
+        try:
+            await mood_service.record(
+                db,
+                user_id=user_id,
+                valence=payload.mood.valence,
+                arousal=payload.mood.arousal,
+                emotion_scores=payload.mood.emotion_scores,
+                source=MoodSource.voice_inferred,
+                raw_text=payload.transcript if retain_transcript else None,
+            )
+        except Exception:  # noqa: BLE001 - playback still works
+            logger.exception("Failed to persist voice mood for user %s", user_id)
+            await db.rollback()
 
         reason = f"Matched to your {payload.mood.label.lower()} mood"
         tracks = [

@@ -3,11 +3,13 @@ import logging
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.config import settings
 from app.db.models.playlist import Playlist, PlaylistStatus, PlaylistTrack
-from app.db.session import async_session_factory
 from app.services.ai_engine_client import ai_engine_client
 from app.services.track_service import track_service
-from app.services.youtube_service import youtube_service
+from app.services.youtube_service import YouTubeService
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -21,8 +23,9 @@ def analyze_playlist(playlist_id: str, rows: list[dict[str, str]] | None = None)
     Resolves an uploaded playlist's title/artist pairs against YouTube,
     persists the matched tracks, then asks ai-engine to embed them.
 
-    Celery tasks are synchronous; the async DB/HTTP work runs on a private
-    event loop for this task invocation.
+    Celery tasks are synchronous and each invocation runs its own event loop,
+    so this builds a dedicated engine and Redis client instead of reusing the
+    web process's loop-bound singletons.
     """
     return asyncio.run(_analyze_playlist(playlist_id, rows or []))
 
@@ -31,7 +34,27 @@ async def _analyze_playlist(
     playlist_id: str, rows: list[dict[str, str]]
 ) -> dict[str, Any]:
     playlist_uuid = UUID(playlist_id)
-    async with async_session_factory() as db:
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    youtube = YouTubeService()
+
+    try:
+        return await _resolve_and_embed(
+            playlist_id, playlist_uuid, rows, session_factory, youtube
+        )
+    finally:
+        await youtube.close()
+        await engine.dispose()
+
+
+async def _resolve_and_embed(
+    playlist_id: str,
+    playlist_uuid: UUID,
+    rows: list[dict[str, str]],
+    session_factory: async_sessionmaker[Any],
+    youtube: YouTubeService,
+) -> dict[str, Any]:
+    async with session_factory() as db:
         playlist = await db.get(Playlist, playlist_uuid)
         if playlist is None:
             return {"playlist_id": playlist_id, "status": "missing"}
@@ -49,8 +72,10 @@ async def _analyze_playlist(
                 artist = str(row.get("artist") or "").strip()
                 if not title:
                     continue
-                query = f"{title} {artist}".strip()
-                found = await youtube_service.search_tracks(query, max_results=1)
+
+                found = await youtube.search_tracks(
+                    f"{title} {artist}".strip(), max_results=1
+                )
                 if not found:
                     continue
 

@@ -17,3 +17,7 @@ class UserProfileOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class UserProfileUpdate(BaseModel):
+    display_name: str | None = None

@@ -39,6 +39,10 @@ class YouTubeService:
     def __init__(self) -> None:
         self._redis = Redis.from_url(settings.redis_url, decode_responses=True)
 
+    async def close(self) -> None:
+        """Releases the Redis connection pool (used by short-lived workers)."""
+        await self._redis.aclose()
+
     async def search(self, query: str, max_results: int = 10) -> list[dict[str, Any]]:
         """Search results without durations. Prefer `search_tracks` for playback."""
         cache_key = f"cache:youtube:search:{query}:{max_results}"

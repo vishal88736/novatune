@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UploadCloud } from "lucide-react";
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,16 @@ import { apiClient } from "@/lib/api-client";
 export default function UploadPlaylistPage() {
   const [file, setFile] = useState<File | null>(null);
 
-  const { mutate, isPending, data } = useMutation({
+  const queryClient = useQueryClient();
+  const { mutate, isPending, data, error } = useMutation({
     mutationFn: async () => {
       const form = new FormData();
       if (file) form.append("file", file);
       form.append("source", "upload_csv");
-      return apiClient.post<{ id: string; status: string }>("/playlists/upload", form);
+      return apiClient.postForm<{ id: string; status: string }>("/playlists/upload", form);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["playlists"] });
     },
   });
 
@@ -52,6 +56,11 @@ export default function UploadPlaylistPage() {
         {data && (
           <p className="mt-3 text-center text-xs text-[var(--color-grape)]">
             Queued for analysis — status: {data.status}
+          </p>
+        )}
+        {error && (
+          <p className="mt-3 text-center text-xs text-red-500">
+            {error instanceof Error ? error.message : "Upload failed."}
           </p>
         )}
       </SurfaceCard>

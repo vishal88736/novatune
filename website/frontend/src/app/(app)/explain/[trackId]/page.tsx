@@ -1,24 +1,51 @@
+"use client";
+
+import { useParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { SurfaceCard } from "@/components/shared/surface-card";
 import { ExplanationPanel } from "@/components/explainability/explanation-panel";
+import { apiClient } from "@/lib/api-client";
 
-export default async function ExplainPage({ params }: { params: Promise<{ trackId: string }> }) {
-  const { trackId } = await params;
+type ExplanationResponse = {
+  track_title?: string;
+  narrative?: string;
+  signals?: { label: string; weight: number }[];
+};
 
-  // In production this fetches GET /explain/{trackId} from the
-  // Explainability Agent. Static narrative shown here as a structural example.
+export default function ExplainPage() {
+  const params = useParams<{ trackId: string }>();
+  const trackId = params.trackId;
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["explain", trackId],
+    queryFn: () => apiClient.get<ExplanationResponse>(`/explain/${trackId}`),
+    retry: 1,
+  });
+
   return (
     <div className="mx-auto max-w-xl">
       <h1 className="mb-6 font-[var(--font-display)] text-2xl font-bold">Explanation</h1>
-      <ExplanationPanel
-        trackTitle="Golden Hour"
-        narrative="You mentioned feeling calm but hopeful after a long week. This track matches your target valence closely, sits in a tempo range you've responded well to on wind-down evenings, and features an artist your taste profile weights highly."
-        signals={[
-          { label: "Mood match", weight: 0.86 },
-          { label: "Taste affinity", weight: 0.71 },
-          { label: "Novelty", weight: 0.35 },
-          { label: "Arc position fit", weight: 0.62 },
-        ]}
-      />
-      <p className="mt-3 text-xs text-[var(--color-ink-muted)]">Track ID: {trackId}</p>
+      {isLoading && (
+        <p className="text-sm text-[var(--color-ink-muted)]">Reading the track…</p>
+      )}
+      {isError && (
+        <SurfaceCard className="text-sm text-[var(--color-ink-muted)]">
+          We couldn't explain that track. It may not be in your catalog yet.
+        </SurfaceCard>
+      )}
+      {data && (
+        <>
+          <ExplanationPanel
+            trackTitle={data.track_title ?? "This track"}
+            narrative={
+              data.narrative ??
+              "No explanation available yet — play a few tracks and check back."
+            }
+            signals={data.signals ?? []}
+          />
+          <p className="mt-3 text-xs text-[var(--color-ink-muted)]">Track ID: {trackId}</p>
+        </>
+      )}
     </div>
   );
 }

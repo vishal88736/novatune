@@ -1,6 +1,8 @@
 from enum import Enum
 from uuid import UUID
 
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -15,5 +17,6 @@ class PlaylistStatusOut(BaseModel):
     id: UUID
     status: str
     source: PlaylistSourceEnum
+    created_at: datetime
 
     model_config = {"from_attributes": True}
