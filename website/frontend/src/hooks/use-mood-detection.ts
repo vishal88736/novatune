@@ -8,7 +8,7 @@ interface MoodCheckinResponse {
   valence: number;
   arousal: number;
   label: string;
-  emotionScores: Record<string, number>;
+  emotion_scores: Record<string, number>;
 }
 
 /** Submits a manual or text-derived mood signal to the Mood Agent (via backend). */
@@ -17,14 +17,14 @@ export function useMoodDetection() {
   const pushHistory = useMoodStore((s) => s.pushHistory);
 
   return useMutation({
-    mutationFn: (payload: { text?: string; moodTap?: string }) =>
+    mutationFn: (payload: { text?: string; mood_tap?: string }) =>
       apiClient.post<MoodCheckinResponse>("/mood/checkin", payload),
     onSuccess: (data) => {
       const mood: MoodVector = {
         valence: data.valence,
         arousal: data.arousal,
         label: data.label,
-        emotionScores: data.emotionScores,
+        emotionScores: data.emotion_scores,
       };
       setCurrent(mood);
       pushHistory({ timestamp: new Date().toISOString(), mood });

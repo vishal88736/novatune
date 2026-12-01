@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useChatStore } from "@/stores/chat-store";
 import { useAgentStream } from "@/hooks/use-agent-stream";
+import { useVoiceMood } from "@/hooks/use-voice-mood";
 import { ChatBubble } from "@/components/chat/chat-bubble";
 import { ChatInput } from "@/components/chat/chat-input";
 import { AgentThinkingIndicator } from "@/components/chat/agent-thinking-indicator";
@@ -11,6 +12,7 @@ import { VibeOrb } from "@/components/magic/vibe-orb";
 export default function ChatPage() {
   const { sessionId, setSessionId, messages, appendMessage, isThinking, activeAgent } = useChatStore();
   const { send } = useAgentStream();
+  const { mutate: analyzeVoice, isPending: isVoicePending } = useVoiceMood();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -29,6 +31,35 @@ export default function ChatPage() {
       createdAt: new Date().toISOString(),
     });
     if (sessionId) send(sessionId, text);
+  };
+
+  const handleVoice = (audio: Blob) => {
+    appendMessage({
+      id: crypto.randomUUID(),
+      role: "user",
+      content: "🎙️ Voice note",
+      createdAt: new Date().toISOString(),
+    });
+
+    analyzeVoice(audio, {
+      onSuccess: (data) => {
+        const heard = data.transcript ? `“${data.transcript}”` : "your tone";
+        appendMessage({
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: `I heard ${heard}. I built a ${data.arc_label.replace("_", " ")} set for your ${data.generated_for_mood.toLowerCase()} mood — press play when you're ready.`,
+          createdAt: new Date().toISOString(),
+        });
+      },
+      onError: (error) => {
+        appendMessage({
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: `I couldn't read that voice note: ${error.message}`,
+          createdAt: new Date().toISOString(),
+        });
+      },
+    });
   };
 
   return (
@@ -55,7 +86,7 @@ export default function ChatPage() {
       </div>
 
       <div className="mt-4">
-        <ChatInput onSubmit={handleSend} />
+        <ChatInput onSubmit={handleSend} onVoice={handleVoice} voiceDisabled={isVoicePending} />
       </div>
     </div>
   );

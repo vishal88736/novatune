@@ -4,9 +4,15 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Send } from "lucide-react";
 import { chatMessageSchema, type ChatMessageInput } from "@/schemas/chat";
-import { VoiceOrbButton } from "./voice-orb-button";
+import { VoiceOrbButton } from "@/components/voice/voice-orb-button";
 
-export function ChatInput({ onSubmit }: { onSubmit: (text: string) => void }) {
+type Props = {
+  onSubmit: (text: string) => void;
+  onVoice?: (audio: Blob) => void;
+  voiceDisabled?: boolean;
+};
+
+export function ChatInput({ onSubmit, onVoice, voiceDisabled }: Props) {
   const { register, handleSubmit, reset } = useForm<ChatMessageInput>({
     resolver: zodResolver(chatMessageSchema),
   });
@@ -18,7 +24,7 @@ export function ChatInput({ onSubmit }: { onSubmit: (text: string) => void }) {
 
   return (
     <form onSubmit={submit} className="flex items-center gap-2 surface-strong p-2">
-      <VoiceOrbButton onTranscript={(t) => t && onSubmit(t)} />
+      {onVoice && <VoiceOrbButton onRecording={onVoice} disabled={voiceDisabled} />}
       <input
         {...register("message")}
         placeholder="Tell VibeAI how you're feeling…"
