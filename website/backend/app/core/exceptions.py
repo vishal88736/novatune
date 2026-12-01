@@ -28,6 +28,16 @@ class AIEngineUnavailableError(VibeAIError):
     message = "VibeAI's reasoning engine is temporarily unavailable."
 
 
+class VoiceInputError(VibeAIError):
+    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    message = "We couldn't process that recording."
+
+
+class TrackSearchUnavailableError(VibeAIError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    message = "Track search isn't configured yet. Add YOUTUBE_API_KEY."
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(VibeAIError)
     async def handle_vibeai_error(request: Request, exc: VibeAIError) -> JSONResponse:

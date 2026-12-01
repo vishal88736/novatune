@@ -1,23 +1,33 @@
-from typing import Any
+from fastapi import APIRouter, File, Form, UploadFile
 
-from fastapi import APIRouter, File, UploadFile
-
-from app.api.v1.deps import CurrentUserDep
-from app.services.ai_engine_client import ai_engine_client
+from app.api.v1.deps import CurrentDomainUserDep, DbDep
+from app.schemas.voice import VoiceAnalysisResponse
+from app.services.voice_service import MAX_AUDIO_BYTES, voice_service
 
 router = APIRouter()
 
 
-@router.post("/transcribe")
-async def transcribe(current_user: CurrentUserDep, file: UploadFile = File(...)) -> dict[str, Any]:
+@router.post("/analyze", response_model=VoiceAnalysisResponse)
+async def analyze_voice(
+    domain_user: CurrentDomainUserDep,
+    db: DbDep,
+    file: UploadFile = File(...),
+    session_id: str | None = Form(default=None),
+) -> VoiceAnalysisResponse:
     """
-    Forwards recorded audio to ai-engine, which transcribes via Groq Whisper
-    (whisper-large-v3-turbo) and routes the transcript into the Conversation
-    Agent as if it were a typed message.
+    Voice-first mood check-in.
+
+    Transcribes the note and reads its tone in ai-engine, searches YouTube for
+    a mood-matched set, persists the tracks, and returns a ready-to-play
+    queue. The frontend only needs to send the recording and update its
+    stores from the response.
     """
-    audio_bytes = await file.read()
-    result = await ai_engine_client.invoke_agent(
-        "conversation_agent",
-        {"user_id": current_user.id, "audio_base64": audio_bytes.hex(), "mode": "voice"},
+    audio = await file.read(MAX_AUDIO_BYTES + 1)
+    return await voice_service.analyze(
+        db,
+        user_id=str(domain_user.id),
+        session_id=session_id,
+        audio=audio,
+        filename=file.filename,
+        content_type=file.content_type,
     )
-    return result

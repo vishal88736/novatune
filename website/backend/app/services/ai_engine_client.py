@@ -13,7 +13,7 @@ from typing import Any, cast
 import httpx
 
 from app.core.config import settings
-from app.core.exceptions import AIEngineUnavailableError
+from app.core.exceptions import AIEngineUnavailableError, VoiceInputError
 
 
 class AIEngineClient:
@@ -64,6 +64,58 @@ class AIEngineClient:
                 return cast(dict[str, Any], resp.json())
             except httpx.HTTPError as exc:
                 raise AIEngineUnavailableError() from exc
+
+    async def analyze_voice(
+        self,
+        *,
+        user_id: str,
+        session_id: str | None,
+        audio_bytes: bytes,
+        filename: str | None,
+        content_type: str | None,
+    ) -> dict[str, Any]:
+        """
+        Sends the recording to ai-engine's Whisper + Mood Agent pipeline.
+
+        The multipart upload is deliberate: base64/hex makes the payload
+        larger, uses more memory, and buys nothing here.
+        """
+        data: dict[str, str] = {"user_id": user_id}
+        if session_id:
+            data["session_id"] = session_id
+
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            try:
+                resp = await client.post(
+                    f"{self.base_url}/voice/analyze",
+                    data=data,
+                    files={
+                        "file": (
+                            filename or "voice.webm",
+                            audio_bytes,
+                            content_type or "application/octet-stream",
+                        )
+                    },
+                )
+            except httpx.HTTPError as exc:
+                raise AIEngineUnavailableError() from exc
+
+        if resp.is_error:
+            detail = _error_detail(resp)
+            if 400 <= resp.status_code < 500:
+                raise VoiceInputError(detail)
+            raise AIEngineUnavailableError(detail)
+
+        return cast(dict[str, Any], resp.json())
+
+
+def _error_detail(response: httpx.Response) -> str | None:
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    detail = payload.get("detail") if isinstance(payload, dict) else None
+    return str(detail) if detail else None
 
 
 ai_engine_client = AIEngineClient()
