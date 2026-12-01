@@ -18,6 +18,7 @@ interface PlayerState {
   volume: number;
   setQueue: (queue: QueueTrack[]) => void;
   play: () => void;
+  playAt: (index: number) => void;
   pause: () => void;
   toggle: () => void;
   next: () => void;
@@ -35,6 +36,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   volume: 0.8,
   setQueue: (queue) => set({ queue, currentIndex: 0, progressSeconds: 0 }),
   play: () => set({ isPlaying: true }),
+  playAt: (index) =>
+    set((s) => ({
+      currentIndex: Math.max(0, Math.min(index, s.queue.length - 1)),
+      isPlaying: true,
+      progressSeconds: 0,
+    })),
   pause: () => set({ isPlaying: false }),
   toggle: () => set((s) => ({ isPlaying: !s.isPlaying })),
   next: () =>

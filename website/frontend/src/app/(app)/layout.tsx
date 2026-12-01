@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { PlayerDock } from "@/components/player/player-dock";
+import { PlaybackController } from "@/components/player/playback-controller";
 import { PageTransition } from "@/components/shared/page-transition";
 
 const NAV = [
@@ -42,6 +43,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </PageTransition>
       </main>
       <PlayerDock />
+      <PlaybackController />
     </div>
   );
 }

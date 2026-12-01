@@ -1,7 +1,8 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { recommendationKeys } from "@/hooks/use-recommendations";
 import { useMoodStore, type MoodVector } from "@/stores/mood-store";
 
 interface MoodCheckinResponse {
@@ -15,6 +16,7 @@ interface MoodCheckinResponse {
 export function useMoodDetection() {
   const setCurrent = useMoodStore((s) => s.setCurrent);
   const pushHistory = useMoodStore((s) => s.pushHistory);
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (payload: { text?: string; mood_tap?: string }) =>
@@ -28,6 +30,7 @@ export function useMoodDetection() {
       };
       setCurrent(mood);
       pushHistory({ timestamp: new Date().toISOString(), mood });
+      void queryClient.invalidateQueries({ queryKey: recommendationKeys.all });
     },
   });
 }

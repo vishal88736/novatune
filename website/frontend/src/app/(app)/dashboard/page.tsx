@@ -3,16 +3,15 @@
 import { MoodCheckinCard } from "@/components/mood/mood-checkin-card";
 import { NowPlayingCard } from "@/components/player/now-playing-card";
 import { PlaylistRow } from "@/components/recommendation/playlist-row";
+import { SurfaceCard } from "@/components/shared/surface-card";
+import { useRecommendations } from "@/hooks/use-recommendations";
 import { usePlayerStore } from "@/stores/player-store";
-
-// Placeholder data — replaced at runtime by /recommendations (Recommendation +
-// Sequencing Agents). Shapes mirror packages/shared-types.
-const SAMPLE_QUEUE = [
-  { id: "1", youtubeVideoId: "dQw4w9WgXcQ", title: "Golden Hour", artist: "Kacey Musgraves", durationSeconds: 199, thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", reasonSummary: "Matches your calm-but-hopeful mood" },
-];
 
 export default function DashboardPage() {
   const setQueue = usePlayerStore((s) => s.setQueue);
+  const playAt = usePlayerStore((s) => s.playAt);
+  const { data, isLoading, isError } = useRecommendations();
+  const tracks = data?.tracks ?? [];
 
   return (
     <div className="flex flex-col gap-10">
@@ -28,11 +27,27 @@ export default function DashboardPage() {
         <NowPlayingCard />
       </div>
 
-      <PlaylistRow
-        title="Built for right now"
-        tracks={SAMPLE_QUEUE}
-        onPlayTrack={() => setQueue(SAMPLE_QUEUE)}
-      />
+      {isLoading && (
+        <p className="text-sm text-[var(--color-ink-muted)]">Building a set for right now…</p>
+      )}
+
+      {isError && (
+        <SurfaceCard className="text-sm text-[var(--color-ink-muted)]">
+          We couldn't build a set yet. Check in above, or make sure track search is
+          configured on the server.
+        </SurfaceCard>
+      )}
+
+      {!isLoading && tracks.length > 0 && (
+        <PlaylistRow
+          title={`Built for your ${data?.generatedForMood.toLowerCase() ?? "current"} mood`}
+          tracks={tracks}
+          onPlayTrack={(index) => {
+            setQueue(tracks);
+            playAt(index);
+          }}
+        />
+      )}
     </div>
   );
 }

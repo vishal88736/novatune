@@ -1,7 +1,8 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { recommendationKeys } from "@/hooks/use-recommendations";
 import { useChatStore } from "@/stores/chat-store";
 import { useMoodStore, type MoodVector } from "@/stores/mood-store";
 import { usePlayerStore, type QueueTrack } from "@/stores/player-store";
@@ -52,6 +53,7 @@ export function useVoiceMood() {
   const setQueue = usePlayerStore((store) => store.setQueue);
   const play = usePlayerStore((store) => store.play);
   const setThinking = useChatStore((store) => store.setThinking);
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async (audio: Blob) => {
@@ -74,6 +76,7 @@ export function useVoiceMood() {
       setQueue(data.tracks.map(toQueueTrack));
       play();
       setThinking(false);
+      void queryClient.invalidateQueries({ queryKey: recommendationKeys.all });
     },
     onError: () => {
       setThinking(false);
