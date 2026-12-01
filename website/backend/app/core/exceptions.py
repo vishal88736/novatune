@@ -38,6 +38,11 @@ class TrackSearchUnavailableError(VibeAIError):
     message = "Track search isn't configured yet. Add YOUTUBE_API_KEY."
 
 
+class PlaylistUploadError(VibeAIError):
+    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    message = "We couldn't read that playlist."
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(VibeAIError)
     async def handle_vibeai_error(request: Request, exc: VibeAIError) -> JSONResponse:

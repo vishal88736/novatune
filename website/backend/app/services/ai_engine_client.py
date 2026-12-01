@@ -65,6 +65,19 @@ class AIEngineClient:
             except httpx.HTTPError as exc:
                 raise AIEngineUnavailableError() from exc
 
+    async def run_embedding_pipeline(self, tracks: list[dict[str, Any]]) -> dict[str, Any]:
+        """Embeds catalog tracks into Qdrant so ANN search can find them later."""
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            try:
+                resp = await client.post(
+                    f"{self.base_url}/pipeline/embedding/run",
+                    json={"tracks": tracks},
+                )
+                resp.raise_for_status()
+                return cast(dict[str, Any], resp.json())
+            except httpx.HTTPError as exc:
+                raise AIEngineUnavailableError() from exc
+
     async def analyze_voice(
         self,
         *,
