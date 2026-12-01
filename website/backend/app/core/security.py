@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 import httpx
 from fastapi import Cookie, Depends
@@ -28,34 +29,62 @@ class CurrentUser:
         return uuid.UUID(self.id)
 
 
+async def _verify_session(token: str) -> dict[str, Any] | None:
+    """Asks Better Auth who owns this session token."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(
+                f"{settings.better_auth_base_url}/api/auth/get-session",
+                cookies={"better-auth.session_token": token},
+            )
+    except httpx.HTTPError as exc:
+        raise UnauthorizedError("Couldn't verify your session.") from exc
+
+    if resp.status_code != 200:
+        return None
+
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        raise UnauthorizedError("Couldn't verify your session.") from exc
+
+    return payload if isinstance(payload, dict) else None
+
+
 async def get_current_user(
-    better_auth_session_token: str | None = Cookie(default=None, alias="better-auth.session_token"),
+    better_auth_session_token: str | None = Cookie(
+        default=None, alias="better-auth.session_token"
+    ),
+    secure_session_token: str | None = Cookie(
+        default=None, alias="__Secure-better-auth.session_token"
+    ),
 ) -> CurrentUser:
     """
     Verifies the Better Auth session cookie issued by website/frontend by
     calling its session-verification endpoint. website/backend never issues
     or stores sessions itself — Better Auth (Next.js side) remains the
     single source of truth for authentication state.
+
+    Both the plain and `__Secure-` cookie names are accepted because Better
+    Auth switches to the prefixed name when the app is served over HTTPS.
     """
-    if not better_auth_session_token:
+    token = better_auth_session_token or secure_session_token
+    if not token:
         raise UnauthorizedError()
 
-    async with httpx.AsyncClient() as client:
-        try:
-            resp = await client.get(
-                f"{settings.cors_origins_list[0]}/api/auth/get-session",
-                cookies={"better-auth.session_token": better_auth_session_token},
-                timeout=5.0,
-            )
-        except httpx.HTTPError as exc:
-            raise UnauthorizedError("Couldn't verify your session.") from exc
-
-    if resp.status_code != 200 or not resp.json():
+    payload = await _verify_session(token)
+    if not payload:
         raise UnauthorizedError()
 
-    payload = resp.json()
-    user = payload.get("user", {})
-    return CurrentUser(id=user["id"], email=user["email"], name=user.get("name"))
+    user = payload.get("user")
+    if not isinstance(user, dict) or not user.get("id"):
+        raise UnauthorizedError()
+
+    return CurrentUser(
+        id=str(user["id"]),
+        email=str(user.get("email") or ""),
+        name=user.get("name"),
+    )
 
 
 CurrentUserDep = Depends(get_current_user)

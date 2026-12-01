@@ -1,31 +1,37 @@
-from typing import Any, cast
+from typing import Any
 
 from fastapi import APIRouter
 
-from app.api.v1.deps import CurrentUserDep
+from app.api.v1.deps import CurrentDomainUserDep, DbDep
 from app.schemas.analytics import AnalyticsOverview
-from app.services.ai_engine_client import ai_engine_client
+from app.services.analytics_service import analytics_service
 
 router = APIRouter()
 
 
 @router.get("/overview", response_model=AnalyticsOverview)
-async def overview(current_user: CurrentUserDep) -> AnalyticsOverview:
-    result = await ai_engine_client.invoke_agent("analytics_agent", {"user_id": current_user.id, "query": "overview"})
-    return AnalyticsOverview(**result)
+async def overview(domain_user: CurrentDomainUserDep, db: DbDep) -> AnalyticsOverview:
+    return AnalyticsOverview(
+        **await analytics_service.overview(db, domain_user.id)
+    )
 
 
 @router.get("/mood-timeline")
-async def mood_timeline(current_user: CurrentUserDep) -> list[dict[str, Any]]:
-    result = await ai_engine_client.invoke_agent(
-        "analytics_agent", {"user_id": current_user.id, "query": "mood_timeline"}
-    )
-    return cast(list[dict[str, Any]], result.get("timeline", []))
+async def mood_timeline(
+    domain_user: CurrentDomainUserDep, db: DbDep
+) -> list[dict[str, Any]]:
+    return await analytics_service.mood_timeline(db, domain_user.id)
 
 
 @router.get("/genre-radar")
-async def genre_radar(current_user: CurrentUserDep) -> list[dict[str, Any]]:
-    result = await ai_engine_client.invoke_agent(
-        "analytics_agent", {"user_id": current_user.id, "query": "genre_radar"}
-    )
-    return cast(list[dict[str, Any]], result.get("radar", []))
+async def genre_radar(
+    domain_user: CurrentDomainUserDep, db: DbDep
+) -> list[dict[str, Any]]:
+    return await analytics_service.genre_radar(db, domain_user.id)
+
+
+@router.get("/activity")
+async def activity(
+    domain_user: CurrentDomainUserDep, db: DbDep
+) -> list[list[float]]:
+    return await analytics_service.activity(db, domain_user.id)

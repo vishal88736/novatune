@@ -3,11 +3,19 @@ Generates the human-readable "why this track, why now" narrative shown in
 the Explain drill-down. Uses the fast LLM tier since this sits on a
 latency-sensitive click path (the user is actively waiting to see the
 rationale after tapping a track).
+
+The backend supplies the grounded track, mood, and signals; this agent never
+invents a fallback track or fake weights.
 """
+
+import logging
+from typing import Any
 
 from agents.base import AgentContext, AgentResult, BaseAgent
 from agents.explainability_agent.prompts import EXPLANATION_PROMPT
 from providers.llm.provider_factory import get_llm_provider
+
+logger = logging.getLogger(__name__)
 
 
 class ExplainabilityAgent(BaseAgent):
@@ -17,30 +25,45 @@ class ExplainabilityAgent(BaseAgent):
         self._llm = get_llm_provider()
 
     async def run(self, ctx: AgentContext) -> AgentResult:
-        track = ctx.shared_state.get("track") or {
-            "title": "Golden Hour", "artist": "Kacey Musgraves",
-        }
-        mood = ctx.shared_state.get("mood", {"label": "Neutral"})
-        signals = ctx.shared_state.get("signals") or [
-            {"label": "Mood match", "weight": 0.86},
-            {"label": "Taste affinity", "weight": 0.71},
-            {"label": "Novelty", "weight": 0.35},
-            {"label": "Arc position fit", "weight": 0.62},
-        ]
+        track = ctx.payload.get("track") or ctx.shared_state.get("track")
+        if not isinstance(track, dict) or not track.get("title"):
+            return AgentResult(
+                agent_name=self.name,
+                data={"track_title": "", "narrative": "", "signals": []},
+                trace={"error": "missing_track"},
+            )
 
-        narrative = await self._llm.complete(
-            "You write short, warm, specific explanations. No corporate tone.",
-            EXPLANATION_PROMPT.format(
-                track_title=track["title"], artist=track["artist"],
-                mood_label=mood["label"], signals=signals,
-            ),
-            model_tier="fast",
-            temperature=0.6,
-            max_tokens=150,
+        mood: dict[str, Any] = ctx.payload.get("mood") or {"label": "Neutral"}
+        signals: list[dict[str, Any]] = (
+            ctx.payload.get("signals") or ctx.shared_state.get("signals") or []
         )
+
+        try:
+            narrative = await self._llm.complete(
+                "You write short, warm, specific explanations. No corporate tone.",
+                EXPLANATION_PROMPT.format(
+                    track_title=track["title"],
+                    artist=track.get("artist", "Unknown artist"),
+                    mood_label=mood.get("label", "Neutral"),
+                    signals=signals,
+                ),
+                model_tier="fast",
+                temperature=0.6,
+                max_tokens=150,
+            )
+        except Exception:  # noqa: BLE001 - explanation is an enhancement
+            logger.warning("Explanation generation failed", exc_info=True)
+            narrative = (
+                f"{track['title']} by {track.get('artist', 'Unknown artist')} was picked "
+                f"for your {str(mood.get('label', 'current')).lower()} mood."
+            )
 
         return AgentResult(
             agent_name=self.name,
-            data={"track_title": track["title"], "narrative": narrative, "signals": signals},
+            data={
+                "track_title": track["title"],
+                "narrative": narrative,
+                "signals": signals,
+            },
             trace={"track_id": ctx.payload.get("track_id")},
         )

@@ -2,18 +2,16 @@
 
 import { SurfaceCard } from "@/components/shared/surface-card";
 import { MoodTimeline } from "@/components/analytics/mood-timeline";
-
-const SAMPLE_TIMELINE = [
-  { date: "Mon", valence: 0.2 }, { date: "Tue", valence: -0.3 }, { date: "Wed", valence: -0.1 },
-  { date: "Thu", valence: 0.4 }, { date: "Fri", valence: 0.6 }, { date: "Sat", valence: 0.5 }, { date: "Sun", valence: 0.1 },
-];
-
-const MILESTONES = [
-  { date: "Wed", label: "Rough week acknowledged", detail: "You told VibeAI you were overwhelmed — it slowed the tempo down for three days." },
-  { date: "Fri", label: "Turning point", detail: "First high-energy request in 9 days. VibeAI leaned into it." },
-];
+import { useJourney } from "@/hooks/use-journey";
 
 export default function JourneyPage() {
+  const { data, isLoading, isError } = useJourney();
+  const timeline = (data?.timeline ?? []).map((point) => ({
+    date: point.date,
+    valence: point.valence,
+  }));
+  const milestones = data?.milestones ?? [];
+
   return (
     <div className="flex flex-col gap-8">
       <div>
@@ -23,21 +21,56 @@ export default function JourneyPage() {
         </p>
       </div>
 
-      <SurfaceCard strong>
-        <MoodTimeline data={SAMPLE_TIMELINE} />
-      </SurfaceCard>
+      {isLoading && (
+        <p className="text-sm text-[var(--color-ink-muted)]">Reading your mood history…</p>
+      )}
 
-      <div className="flex flex-col gap-3">
-        {MILESTONES.map((m) => (
-          <SurfaceCard key={m.label} className="flex gap-4">
-            <span className="font-[var(--font-mono)] text-xs text-[var(--color-grape)]">{m.date}</span>
-            <div>
-              <p className="text-sm font-medium">{m.label}</p>
-              <p className="text-xs text-[var(--color-ink-muted)]">{m.detail}</p>
-            </div>
+      {isError && (
+        <SurfaceCard className="text-sm text-[var(--color-ink-muted)]">
+          We couldn't load your journey right now. Try again in a moment.
+        </SurfaceCard>
+      )}
+
+      {!isLoading && !isError && timeline.length === 0 && (
+        <SurfaceCard className="text-sm text-[var(--color-ink-muted)]">
+          Nothing here yet — check in with your mood or record a voice note and your
+          journey will start filling in.
+        </SurfaceCard>
+      )}
+
+      {timeline.length > 0 && (
+        <>
+          <SurfaceCard strong>
+            <MoodTimeline data={timeline} />
           </SurfaceCard>
-        ))}
-      </div>
+
+          {data?.summary && (
+            <SurfaceCard className="text-sm leading-relaxed text-[var(--color-ink-soft)]">
+              {data.summary}
+            </SurfaceCard>
+          )}
+
+          <div className="flex flex-col gap-3">
+            {milestones.length === 0 ? (
+              <p className="text-xs text-[var(--color-ink-muted)]">
+                No milestones detected yet. Keep checking in — patterns show up over time.
+              </p>
+            ) : (
+              milestones.map((milestone) => (
+                <SurfaceCard key={`${milestone.date}-${milestone.label}`} className="flex gap-4">
+                  <span className="font-[var(--font-mono)] text-xs text-[var(--color-grape)]">
+                    {milestone.date}
+                  </span>
+                  <div>
+                    <p className="text-sm font-medium">{milestone.label}</p>
+                    <p className="text-xs text-[var(--color-ink-muted)]">{milestone.detail}</p>
+                  </div>
+                </SurfaceCard>
+              ))
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

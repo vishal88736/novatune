@@ -77,6 +77,8 @@ export function useVoiceMood() {
       play();
       setThinking(false);
       void queryClient.invalidateQueries({ queryKey: recommendationKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["journey"] });
     },
     onError: () => {
       setThinking(false);

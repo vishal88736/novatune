@@ -23,10 +23,13 @@ class MemoryAgent(BaseAgent):
         query = ctx.payload.get("query", "journey")
 
         if query == "journey":
-            # Production: pulls mood_logs for the user from website/backend's
-            # Postgres store (via an internal read) and runs milestone
-            # detection over the week's summary.
-            timeline = ctx.shared_state.get("mood_history", [])
+            # website/backend owns Postgres and passes the mood history in the
+            # payload; the context bus remains a fallback for orchestrated runs.
+            timeline = (
+                ctx.payload.get("mood_history")
+                or ctx.shared_state.get("mood_history")
+                or []
+            )
             milestones: list[dict[str, Any]] = []
             summary = ""
 
@@ -60,6 +63,26 @@ class MemoryAgent(BaseAgent):
             )
 
         if query == "entries":
-            return AgentResult(agent_name=self.name, data={"entries": ctx.shared_state.get("memory_entries", [])}, trace={})
+            return AgentResult(
+                agent_name=self.name,
+                data={
+                    "entries": (
+                        ctx.payload.get("memory_entries")
+                        or ctx.shared_state.get("memory_entries")
+                        or []
+                    )
+                },
+                trace={},
+            )
 
-        return AgentResult(agent_name=self.name, data={"history": ctx.shared_state.get("mood_history", [])}, trace={})
+        return AgentResult(
+            agent_name=self.name,
+            data={
+                "history": (
+                    ctx.payload.get("mood_history")
+                    or ctx.shared_state.get("mood_history")
+                    or []
+                )
+            },
+            trace={},
+        )
