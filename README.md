@@ -1,7 +1,7 @@
 # VibeAI — "The AI that understands your vibe."
 
 <p align="center">
-  <img src="docs/images/home.png" alt="VibeAI landing page" width="100%" />
+  <img src="https://raw.githubusercontent.com/vishal88736/novatune/main/docs/images/home.png" alt="VibeAI landing page" width="100%" />
 </p>
 
 VibeAI is an AI-first emotional operating system for music. It is not a music
@@ -22,19 +22,19 @@ docs/        Architecture docs
 ## Screenshots
 
 <p align="center">
-  <img src="docs/images/signin.png" alt="Sign in" width="60%" />
+  <img src="https://raw.githubusercontent.com/vishal88736/novatune/main/docs/images/signin.png" alt="Sign in" width="60%" />
 </p>
 
 ## Architecture
 
 <p align="center">
-  <img src="docs/images/architecture.svg" alt="VibeAI architecture diagram" width="100%" />
+  <img src="https://raw.githubusercontent.com/vishal88736/novatune/main/docs/images/architecture.svg" alt="VibeAI architecture diagram" width="100%" />
 </p>
 
 ## Voice → mood → queue
 
 <p align="center">
-  <img src="docs/images/voice-flow.svg" alt="Voice to mood to queue flow" width="100%" />
+  <img src="https://raw.githubusercontent.com/vishal88736/novatune/main/docs/images/voice-flow.svg" alt="Voice to mood to queue flow" width="100%" />
 </p>
 
 ## Quick start
