@@ -1,5 +1,7 @@
 """Turns a voice note into a mood-aware, real-song queue."""
 
+import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import (
@@ -8,9 +10,11 @@ from app.core.exceptions import (
     TrackSearchUnavailableError,
     VoiceInputError,
 )
+from app.db.models.mood_log import MoodSource
 from app.schemas.track import TrackOut
 from app.schemas.voice import VoiceAnalysisPayload, VoiceAnalysisResponse
 from app.services.ai_engine_client import ai_engine_client
+from app.services.mood_service import mood_service
 from app.services.track_service import track_service
 from app.services.youtube_service import youtube_service
 
@@ -36,11 +40,12 @@ class VoiceService:
         self,
         db: AsyncSession,
         *,
-        user_id: str,
+        user_id: uuid.UUID,
         session_id: str | None,
         audio: bytes,
         filename: str | None,
         content_type: str | None,
+        retain_transcript: bool = False,
     ) -> VoiceAnalysisResponse:
         if not audio:
             raise VoiceInputError("The recording was empty.")
@@ -52,7 +57,7 @@ class VoiceService:
         try:
             payload = VoiceAnalysisPayload.model_validate(
                 await ai_engine_client.analyze_voice(
-                    user_id=user_id,
+                    user_id=str(user_id),
                     session_id=session_id,
                     audio_bytes=audio,
                     filename=filename,
@@ -83,6 +88,18 @@ class VoiceService:
         )
         if not saved:
             raise NotFoundError("We couldn't save the tracks for that mood.")
+
+        # Raw audio is never stored: it is transcribed in memory and dropped.
+        # The transcript is only kept when the caller explicitly opts in.
+        await mood_service.record(
+            db,
+            user_id=user_id,
+            valence=payload.mood.valence,
+            arousal=payload.mood.arousal,
+            emotion_scores=payload.mood.emotion_scores,
+            source=MoodSource.voice_inferred,
+            raw_text=payload.transcript if retain_transcript else None,
+        )
 
         reason = f"Matched to your {payload.mood.label.lower()} mood"
         tracks = [

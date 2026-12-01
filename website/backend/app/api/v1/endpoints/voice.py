@@ -13,6 +13,7 @@ async def analyze_voice(
     db: DbDep,
     file: UploadFile = File(...),
     session_id: str | None = Form(default=None),
+    retain_transcript: bool = Form(default=False),
 ) -> VoiceAnalysisResponse:
     """
     Voice-first mood check-in.
@@ -21,13 +22,17 @@ async def analyze_voice(
     a mood-matched set, persists the tracks, and returns a ready-to-play
     queue. The frontend only needs to send the recording and update its
     stores from the response.
+
+    Raw audio is never persisted. `retain_transcript` defaults to false so a
+    voice note is treated as ephemeral unless the user opts in.
     """
     audio = await file.read(MAX_AUDIO_BYTES + 1)
     return await voice_service.analyze(
         db,
-        user_id=str(domain_user.id),
+        user_id=domain_user.id,
         session_id=session_id,
         audio=audio,
         filename=file.filename,
         content_type=file.content_type,
+        retain_transcript=retain_transcript,
     )

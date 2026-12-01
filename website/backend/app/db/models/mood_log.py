@@ -12,6 +12,7 @@ from app.db.models.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 class MoodSource(str, enum.Enum):
     manual_checkin = "manual_checkin"
+    voice_inferred = "voice_inferred"
     chat_inferred = "chat_inferred"
     behavior_inferred = "behavior_inferred"
 
