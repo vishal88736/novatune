@@ -41,6 +41,7 @@ class MoodAgent(BaseAgent):
 
         valence, arousal = goemotions_provider.to_valence_arousal(scores)
         label = goemotions_provider.dominant_label(scores)
+        confidence = max(scores.values(), default=0.0)
 
         return AgentResult(
             agent_name=self.name,
@@ -48,6 +49,7 @@ class MoodAgent(BaseAgent):
                 "valence": valence,
                 "arousal": arousal,
                 "label": label.capitalize(),
+                "confidence": round(float(confidence), 3),
                 "emotion_scores": scores,
             },
             trace={"source": "text" if text else "mood_tap"},

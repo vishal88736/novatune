@@ -6,9 +6,11 @@ from fastapi.responses import StreamingResponse
 from agents.conversation_agent.agent import ConversationAgent
 from orchestrator.agent_registry import get_agent
 from orchestrator.streaming import format_stream
+from service import voice
 from service.deps import build_context
 
 router = APIRouter()
+router.include_router(voice.router, prefix="/voice", tags=["voice"])
 
 
 @router.post("/agents/{agent_name}/invoke")
