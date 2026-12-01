@@ -4,37 +4,41 @@ completed tracks' embeddings in Qdrant, plus a genre/artist affinity map
 computed from listening_events. Heavy recompute happens nightly via Celery
 (website/backend), so this agent mostly serves the cached profile and
 performs light incremental nudges on strong real-time signals.
+
+Affinity data is never invented here: callers (or the context bus) supply
+the cached profile, and an empty profile is returned when none is available.
 """
 
 from typing import Any
 
 from agents.base import AgentContext, AgentResult, BaseAgent
-from vector_store.collections import USER_TASTE
-from vector_store.qdrant_client import vector_store
 
 
 class TasteProfilingAgent(BaseAgent):
     name = "taste_profiling_agent"
 
     async def run(self, ctx: AgentContext) -> AgentResult:
-        user_id = ctx.user_id
-
-        # In production: read cached genre/artist affinity from Postgres
-        # (website/backend owns this table) and the taste embedding from
-        # Qdrant's user_taste_embeddings collection.
-        results: list[dict[str, Any]] = vector_store.search(
-            USER_TASTE, query_vector=[0.0] * 384, limit=1, query_filter={"must": [{"key": "user_id", "match": {"value": user_id}}]}
-        ) if False else []  # placeholder guard until embeddings are seeded
-
-        genre_affinity = {"indie_folk": 0.8, "lo_fi": 0.65, "synthwave": 0.55, "jazz": 0.4}
-        artist_affinity = {"placeholder_artist_a": 0.7, "placeholder_artist_b": 0.5}
+        genre_affinity: dict[str, Any] = (
+            ctx.payload.get("genre_affinity")
+            or ctx.shared_state.get("genre_affinity")
+            or {}
+        )
+        artist_affinity: dict[str, Any] = (
+            ctx.payload.get("artist_affinity")
+            or ctx.shared_state.get("artist_affinity")
+            or {}
+        )
+        embedding_ref = (
+            ctx.payload.get("embedding_ref")
+            or ctx.shared_state.get("embedding_ref")
+        )
 
         return AgentResult(
             agent_name=self.name,
             data={
                 "genre_affinity": genre_affinity,
                 "artist_affinity": artist_affinity,
-                "embedding_ref": results[0]["id"] if results else None,
+                "embedding_ref": embedding_ref,
             },
-            trace={"source": "cached_profile"},
+            trace={"source": "cached_profile" if genre_affinity or artist_affinity else "empty"},
         )
